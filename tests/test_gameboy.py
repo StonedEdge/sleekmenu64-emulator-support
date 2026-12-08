@@ -79,6 +79,19 @@ class NamingTests(unittest.TestCase):
         self.assertFalse(gameboy.covers_title("Pokemon Crystal Version", "Game Boy Color",
                                               "The Game Boy Color is a handheld game console"))
 
+    def test_an_article_must_be_a_game_for_the_handheld(self):
+        self.assertTrue(gameboy.about_a_game_for(".gbc", "2000 video game",
+                                                 "Wario Land 3 is a platform game for the Game Boy Color."))
+        # the character, not the game
+        self.assertFalse(gameboy.about_a_game_for(".gbc", "Nintendo character",
+                                                  "Wario first appeared in the 1992 Game Boy game"))
+        # the N64 game of a Game Boy series
+        self.assertFalse(gameboy.about_a_game_for(".gbc", "2000 video game",
+                                                  "Pokemon Stadium 2 is a game for the Nintendo 64."))
+
+    def test_japanese_titles_are_searched_in_english(self):
+        self.assertEqual(gameboy.search_title("Pocket Monsters Kin"), "pokemon gold")
+
 
 class DatabaseTests(unittest.TestCase):
     def setUp(self):
@@ -104,6 +117,9 @@ class DatabaseTests(unittest.TestCase):
         entry, how = self.db.identify("Pokemon - Crystal Version.gbc", "0")
         self.assertEqual((entry.name, how), ("Pokemon - Crystal Version (USA)", "title"))
         self.assertEqual(self.db.identify("Nothing Like It.gb", "0"), (None, ""))
+        entry, how = self.db.identify("Crystal Pokemon.gbc", "0")
+        self.assertEqual((entry.name, how), ("Pokemon - Crystal Version (USA)", "words"))
+        self.assertEqual(self.db.identify("Crystal.gbc", "0"), (None, ""))
 
     def test_relatives_prefer_the_same_tags(self):
         entry = self.db.by_crc["270C4ECC"]

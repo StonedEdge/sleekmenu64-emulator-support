@@ -67,7 +67,11 @@ DAT_FOLDERS = ("no-intro",) + tuple(FACTS)
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
 #: Search hits read before a title is given up on.
-WIKI_TRIES = 4
+WIKI_TRIES = 6
+#: Japanese releases are filed under their Japanese names; Wikipedia's
+#: articles are under the English ones. The few that differ in a word.
+JAPANESE_WORDS = {"pocket monsters": "pokemon", "kin": "gold", "gin": "silver", "aka": "red",
+                  "midori": "green", "ao": "blue", "pikachu": "yellow"}
 #: Of a title's words, the share an article must carry to be taken as its.
 WIKI_COVERAGE = 0.6
 #: Words that say nothing about which game it is.
@@ -255,10 +259,38 @@ class Database:
         entry = self.by_name.get(loose(stem))
         if entry is not None:
             return entry, "name"
+        suffix = PurePosixPath(rom_path).suffix.casefold()
         candidates = self.by_title.get(loose(base_title(stem)))
         if candidates:
-            return prefer(candidates, stem, PurePosixPath(rom_path).suffix.casefold()), "title"
+            return prefer(candidates, stem, suffix), "title"
+        candidates = self.by_words(base_title(stem))
+        if candidates:
+            return prefer(candidates, stem, suffix), "words"
         return None, ""
+
+    def by_words(self, title: str) -> list[Entry]:
+        """A loose file name ("Zelda DX") against the titles: those that
+        carry every one of its words, those with the fewest extra words.
+        A tie is usually one game under its English and Japanese names
+        ("Zelda DX"), so the dumps of all of them go to prefer(); more than
+        two tied titles is a name too loose to guess from. Two words at
+        least, so "Mario" alone names nothing."""
+        wanted = set(re.findall(r"[0-9a-z]+", _fold(title)))
+        if len(wanted) < 2:
+            return []
+        best, extra = [], None
+        for key, entries in self.by_title.items():
+            have = set(re.findall(r"[0-9a-z]+", _fold(base_title(entries[0].name))))
+            if not wanted <= have:
+                continue
+            more = len(have - wanted)
+            if extra is None or more < extra:
+                best, extra = [key], more
+            elif more == extra:
+                best.append(key)
+        if not best or len(best) > 2:
+            return []
+        return [entry for key in best for entry in self.by_title[key]]
 
     def relatives(self, entry: Entry) -> list[Entry]:
         """Every other dump of the same title on the same system, the best
@@ -340,6 +372,28 @@ def _json(url: str) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+def about_a_game_for(system: str, about: str, extract: str) -> bool:
+    """Whether an article is about a game for this handheld: Wikipedia's
+    short description says it is a game ("1993 video game"), and the
+    opening says Game Boy -- not a character, a series, or the N64 game
+    of the same name."""
+    if not re.search(r"\bgames?\b", about.casefold()):
+        return False
+    return "game boy" in extract[:500].casefold()
+
+
+def search_title(title: str) -> str:
+    """A No-Intro title with Japanese words Wikipedia files in English."""
+    folded = " " + loose_words(title) + " "
+    for japanese, english in JAPANESE_WORDS.items():
+        folded = folded.replace(f" {japanese} ", f" {english} ")
+    return folded.strip()
+
+
+def loose_words(text: str) -> str:
+    return " ".join(re.findall(r"[0-9a-z]+", _fold(text)))
+
+
 def covers_title(title: str, page_title: str, extract: str) -> bool:
     """Whether an article is about this game: most of the title's words
     are in the article's title or its first lines."""
@@ -355,6 +409,7 @@ def description(entry_or_title, system: str) -> tuple[str, str] | None:
     title = readable_title(entry_or_title.name if isinstance(entry_or_title, Entry) else entry_or_title)
     if not words(title):
         return None
+    title = search_title(title)
     query = f"{title} {SYSTEM_WORDS[system]} video game"
     found = _json(WIKI_API + "?" + urllib.parse.urlencode(
         {"action": "query", "list": "search", "srsearch": query, "srlimit": WIKI_TRIES,
@@ -369,7 +424,7 @@ def description(entry_or_title, system: str) -> tuple[str, str] | None:
             continue
         extract = " ".join(str(summary.get("extract") or "").split())
         about = str(summary.get("description") or "")
-        if "video game" not in (about + " " + extract[:300]).casefold():
+        if not about_a_game_for(system, about, extract):
             continue
         if not covers_title(title, page, extract):
             continue

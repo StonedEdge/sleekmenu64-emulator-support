@@ -40,7 +40,9 @@ jobs:
             "Pocket Monsters Kin (Japan) (SGB Enhanced) (GB Compatible).gbc" \
             "Metroid II - Return of Samus (World).gb" \
             "Wario Land 3 (World) (En,Ja).gbc" \
-            "Zelda DX.gbc" ; do
+            "Zelda DX.gbc" \
+            "Pocket Monsters Pikachu (Japan) (Rev 1) (SGB Enhanced).gb" \
+            "Mario Land 2.gb" ; do
             head -c 32768 /dev/urandom > "$CARD/ROMS/GB/$name"
           done
           cd "$CARD"
