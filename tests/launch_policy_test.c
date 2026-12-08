@@ -99,7 +99,7 @@ int main(void) {
         assert(launch_suffix_is_gameboy("ROMS/GB/Zelda DX.GBC", &color) && color);
         assert(!launch_suffix_is_gameboy("g.gba", NULL) && !launch_suffix_is_gameboy("gb", NULL));
         assert(!launch_suffix_is_rom("g.gb") && !launch_suffix_is_gameboy("g.z64", NULL));
-        assert(strstr(launch_result_message(SM_LAUNCH_NO_EMULATOR), "menu/emulators/gb.v64"));
+        assert(strstr(launch_result_message(SM_LAUNCH_NO_EMULATOR), "ED64/emu/gb.v64"));
     }
 
     /* The five-entry table is display only: the seed handed to IPL3 is

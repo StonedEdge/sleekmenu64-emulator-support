@@ -233,7 +233,7 @@ static sm_launch_result_t prepare_disk(const char *relative_path) {
 /* The emulator for a Game Boy game: the matching file first, then the
    other, since gb64 plays both kinds and some cards carry only one copy. */
 static FILE *open_gameboy_emulator(bool color) {
-    static const char *const dirs[] = { SM_EMU_DIR_PRIMARY, SM_EMU_DIR_FALLBACK };
+    static const char *const dirs[] = { SM_EMU_DIR_ED64, SM_EMU_DIR_PRIMARY, SM_EMU_DIR_FALLBACK };
     const char *names[2] = { color ? "gbc.v64" : "gb.v64", color ? "gb.v64" : "gbc.v64" };
     FILE *file;
     for (size_t n = 0; n < 2u; n++) {

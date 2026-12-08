@@ -91,12 +91,13 @@ bool launch_suffix_is_disk(const char *path);
 /* Game Boy and Game Boy Color games (.gb, .gbc), run through lambertjamesd's
    gb64: the emulator is loaded as the ROM and the game beside it at
    SM_EMU_ROM_OFFSET, which is where gb64 looks, and N64FlashcartMenu's
-   layout too. The emulator is looked for under the N64FlashcartMenu's
-   folder first, so a card shared with a SummerCart64 needs one copy, then
-   under SleekMenu's own. Saves are the emulator's 1 Mbit FlashRAM, filed in
+   layout too. The emulator is looked for where the stock EverDrive OS keeps
+   it (ED64/emu), then under the N64FlashcartMenu's folder, so a card shared
+   with a SummerCart64 needs one copy, then under SleekMenu's own. Saves are the emulator's 1 Mbit FlashRAM, filed in
    ED64/gamedata under the game's name, not the emulator's. */
 #define SM_EMU_ROM_OFFSET 0x200000u
 #define SM_EMU_GB_MAX_BYTES (8u * 1024u * 1024u)
+#define SM_EMU_DIR_ED64 "sd:/ED64/emu"
 #define SM_EMU_DIR_PRIMARY "sd:/menu/emulators"
 #define SM_EMU_DIR_FALLBACK "sd:/sleekmenu/emulators"
 bool launch_suffix_is_gameboy(const char *path, bool *color);

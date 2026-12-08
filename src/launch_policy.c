@@ -278,7 +278,7 @@ const char *launch_result_message(sm_launch_result_t result) {
         case SM_LAUNCH_NO_64DD: return "64DD disks need an EverDrive-64 Pro";
         case SM_LAUNCH_NO_IPL: return "64DD IPL missing from ED64/64ddipl";
         case SM_LAUNCH_BAD_CHECKSUM: return "Bad checksum, unfixable here; Start again to try";
-        case SM_LAUNCH_NO_EMULATOR: return "Game Boy emulator missing: menu/emulators/gb.v64";
+        case SM_LAUNCH_NO_EMULATOR: return "Game Boy emulator missing: ED64/emu/gb.v64";
         case SM_LAUNCH_NO_EMULATION: return "Game Boy games need an EverDrive-64 X7 here";
         default: return "ROM OPEN FAILED; read/transfer blocked";
     }
