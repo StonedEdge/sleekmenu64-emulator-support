@@ -288,7 +288,7 @@ static sm_launch_result_t prepare_gameboy(const char *relative_path, bool color)
     result = launch_validate(emu_path, selected_size, cart->max_rom_bytes(), header,
         &selected_boot_crc, &selected_cic);
     if (result != SM_LAUNCH_OK) {
-        snprintf(status, sizeof(status), "Emulator %s: %s", emu_path + 4,
+        snprintf(status, sizeof(status), "Emulator %.40s: %.70s", emu_path + 4,
             launch_result_message(result));
         last_result = result;
         return result;
