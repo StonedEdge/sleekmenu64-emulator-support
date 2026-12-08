@@ -36,6 +36,7 @@ regions the file name gives, then USA, World, Europe and Japan.
 from __future__ import annotations
 
 import json
+import os
 import re
 import unicodedata
 import urllib.error
@@ -372,19 +373,38 @@ def _json(url: str) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+#: Consoles an article's opening can name. The first one named is the
+#: game's: a Game Boy game's article names the Game Boy before any other.
+PLATFORMS = ("game boy advance", "game boy color", "game boy", "nintendo 64", "nintendo ds",
+             "nintendo 3ds", "nintendo switch", "gamecube", "super nintendo", "super nes", "snes",
+             "nintendo entertainment system", "wii", "game gear", "playstation", "mega drive",
+             "sega genesis", "virtual boy", "pc", "arcade")
+
+
 def about_a_game_for(system: str, about: str, extract: str) -> bool:
     """Whether an article is about a game for this handheld: Wikipedia's
-    short description says it is a game ("1993 video game"), and the
-    opening says Game Boy -- not a character, a series, or the N64 game
-    of the same name."""
-    if not re.search(r"\bgames?\b", about.casefold()):
+    short description names a game ("1993 video game", "1999 video
+    games" -- not "Video game character" or "Video game series"), and the
+    first console its opening names is a Game Boy -- not the N64 game of
+    the same series."""
+    if not re.search(r"\bgames?$", about.strip().casefold()):
         return False
-    return "game boy" in extract[:500].casefold()
+    opening = _fold(extract[:600])
+    first, at = None, len(opening) + 1
+    for platform in PLATFORMS:
+        found = re.search(r"\b" + re.escape(platform) + r"\b", opening)
+        if found and found.start() < at:
+            first, at = platform, found.start()
+    return first in ("game boy", "game boy color")
 
 
 def search_title(title: str) -> str:
-    """A No-Intro title with Japanese words Wikipedia files in English."""
+    """A No-Intro title with Japanese words Wikipedia files in English;
+    any other title as it is, punctuation and all, which the search
+    reads best."""
     folded = " " + loose_words(title) + " "
+    if not folded.startswith(" pocket monsters "):
+        return title
     for japanese, english in JAPANESE_WORDS.items():
         folded = folded.replace(f" {japanese} ", f" {english} ")
     return folded.strip()
@@ -415,6 +435,9 @@ def description(entry_or_title, system: str) -> tuple[str, str] | None:
         {"action": "query", "list": "search", "srsearch": query, "srlimit": WIKI_TRIES,
          "srnamespace": 0, "format": "json", "formatversion": 2}))
     hits = ((found or {}).get("query") or {}).get("search") or []
+    debug = os.environ.get("SLEEKMENU_DEBUG_GAMEBOY")
+    if debug:
+        print(f"wiki:     {query!r} -> {[hit.get('title') for hit in hits[:WIKI_TRIES]]}")
     for hit in hits[:WIKI_TRIES]:
         page = hit.get("title") if isinstance(hit, dict) else None
         if not page:
@@ -425,8 +448,12 @@ def description(entry_or_title, system: str) -> tuple[str, str] | None:
         extract = " ".join(str(summary.get("extract") or "").split())
         about = str(summary.get("description") or "")
         if not about_a_game_for(system, about, extract):
+            if debug:
+                print(f"wiki:       not a {SYSTEM_WORDS[system]} game: {page!r} ({about!r})")
             continue
         if not covers_title(title, page, extract):
+            if debug:
+                print(f"wiki:       not about {title!r}: {page!r}")
             continue
         return extract, str(summary.get("content_urls", {}).get("desktop", {}).get("page")
                             or "https://en.wikipedia.org/wiki/" + urllib.parse.quote(page.replace(" ", "_")))

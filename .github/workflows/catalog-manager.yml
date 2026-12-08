@@ -46,7 +46,7 @@ jobs:
             head -c 32768 /dev/urandom > "$CARD/ROMS/GB/$name"
           done
           cd "$CARD"
-          python3 sleekmenu-catalog-manager.pyz --keep-browser --no-checksums
+          SLEEKMENU_DEBUG_GAMEBOY=1 python3 sleekmenu-catalog-manager.pyz --keep-browser --no-checksums
           echo "================ what was fetched"
           ls -la sleekmenu/art/gameboy
           for f in sleekmenu/art/gameboy/*.txt; do echo "---- $f"; cat "$f"; done

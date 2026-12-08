@@ -83,14 +83,22 @@ class NamingTests(unittest.TestCase):
         self.assertTrue(gameboy.about_a_game_for(".gbc", "2000 video game",
                                                  "Wario Land 3 is a platform game for the Game Boy Color."))
         # the character, not the game
-        self.assertFalse(gameboy.about_a_game_for(".gbc", "Nintendo character",
+        self.assertFalse(gameboy.about_a_game_for(".gbc", "Video game character",
                                                   "Wario first appeared in the 1992 Game Boy game"))
+        self.assertTrue(gameboy.about_a_game_for(".gbc", "1999 video games",
+                                                 "Gold and Silver are role-playing games for the Game Boy Color."))
+        # a Game Boy game named after the N64 game it connects to is still the N64's article
+        self.assertFalse(gameboy.about_a_game_for(".gb", "1999 video game",
+                                                  "Pokemon Stadium is a game for the Nintendo 64, played with "
+                                                  "teams from the Game Boy games."))
         # the N64 game of a Game Boy series
         self.assertFalse(gameboy.about_a_game_for(".gbc", "2000 video game",
                                                   "Pokemon Stadium 2 is a game for the Nintendo 64."))
 
     def test_japanese_titles_are_searched_in_english(self):
         self.assertEqual(gameboy.search_title("Pocket Monsters Kin"), "pokemon gold")
+        self.assertEqual(gameboy.search_title("The Legend of Zelda Link's Awakening DX"),
+                         "The Legend of Zelda Link's Awakening DX")
 
 
 class DatabaseTests(unittest.TestCase):
