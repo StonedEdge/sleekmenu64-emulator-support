@@ -95,6 +95,14 @@ class NamingTests(unittest.TestCase):
         self.assertFalse(gameboy.about_a_game_for(".gbc", "2000 video game",
                                                   "Pokemon Stadium 2 is a game for the Nintendo 64."))
 
+    def test_sequel_numbers_and_years_must_agree(self):
+        self.assertFalse(gameboy.covers_title("Wario Land 3", "Wario Land II", "Wario Land II is a game"))
+        self.assertTrue(gameboy.covers_title("Metroid II Return of Samus", "Metroid II: Return of Samus",
+                                             "Metroid II: Return of Samus is a 1991 game"))
+        self.assertFalse(gameboy.released_by("2019 video game", 1998))
+        self.assertTrue(gameboy.released_by("1993 video game", 1998))
+        self.assertTrue(gameboy.released_by("1993 video game", 0))
+
     def test_japanese_titles_are_searched_in_english(self):
         self.assertEqual(gameboy.search_title("Pocket Monsters Kin"), "pokemon gold")
         self.assertEqual(gameboy.search_title("The Legend of Zelda Link's Awakening DX"),

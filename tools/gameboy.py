@@ -414,14 +414,38 @@ def loose_words(text: str) -> str:
     return " ".join(re.findall(r"[0-9a-z]+", _fold(text)))
 
 
+ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
+
+
+def numbers(text: str) -> set[str]:
+    """The sequel numbers in a title, Roman or not: "Metroid II" -> {"2"}."""
+    found = set()
+    for word in re.findall(r"[0-9a-z]+", _fold(text)):
+        if word.isdigit():
+            found.add(str(int(word)))
+        elif word in ROMAN and word != "x":
+            found.add(ROMAN[word])
+    return found
+
+
 def covers_title(title: str, page_title: str, extract: str) -> bool:
     """Whether an article is about this game: most of the title's words
-    are in the article's title or its first lines."""
+    are in the article's title or its first lines, and every sequel number
+    in it is in the article's title -- Wario Land 3 is not Wario Land II."""
     wanted = set(words(title))
     if not wanted:
         return False
+    if not numbers(title) <= numbers(page_title):
+        return False
     have = set(words(page_title)) | set(words(extract[:400]))
     return len(wanted & have) / len(wanted) >= WIKI_COVERAGE
+
+
+def released_by(about: str, year: int) -> bool:
+    """Whether the article's game came out by the dump's year (a year's
+    slack for regions): a 2019 remake is not the 1998 cartridge."""
+    found = re.search(r"\b(19[7-9]\d|20\d\d)\b", about)
+    return not year or not found or int(found.group(1)) <= year + 1
 
 
 def description(entry_or_title, system: str) -> tuple[str, str] | None:
@@ -430,7 +454,17 @@ def description(entry_or_title, system: str) -> tuple[str, str] | None:
     if not words(title):
         return None
     title = search_title(title)
-    query = f"{title} {SYSTEM_WORDS[system]} video game"
+    year = entry_or_title.year if isinstance(entry_or_title, Entry) else 0
+    seen: set[str] = set()
+    for query in (f"{title} {SYSTEM_WORDS[system]} video game", f"{title} video game", title):
+        found = _article(query, title, system, year, seen)
+        if found is not None:
+            return found
+    return None
+
+
+def _article(query: str, title: str, system: str, year: int, seen: set) -> tuple[str, str] | None:
+    """The first search hit for `query` that is this game's article."""
     found = _json(WIKI_API + "?" + urllib.parse.urlencode(
         {"action": "query", "list": "search", "srsearch": query, "srlimit": WIKI_TRIES,
          "srnamespace": 0, "format": "json", "formatversion": 2}))
@@ -440,8 +474,9 @@ def description(entry_or_title, system: str) -> tuple[str, str] | None:
         print(f"wiki:     {query!r} -> {[hit.get('title') for hit in hits[:WIKI_TRIES]]}")
     for hit in hits[:WIKI_TRIES]:
         page = hit.get("title") if isinstance(hit, dict) else None
-        if not page:
+        if not page or page in seen:
             continue
+        seen.add(page)
         summary = _json(WIKI_SUMMARY + urllib.parse.quote(page.replace(" ", "_"), safe=""))
         if not summary or summary.get("type") != "standard":
             continue
@@ -454,6 +489,10 @@ def description(entry_or_title, system: str) -> tuple[str, str] | None:
         if not covers_title(title, page, extract):
             if debug:
                 print(f"wiki:       not about {title!r}: {page!r}")
+            continue
+        if not released_by(about, year):
+            if debug:
+                print(f"wiki:       later than {year}: {page!r} ({about!r})")
             continue
         return extract, str(summary.get("content_urls", {}).get("desktop", {}).get("page")
                             or "https://en.wikipedia.org/wiki/" + urllib.parse.quote(page.replace(" ", "_")))
