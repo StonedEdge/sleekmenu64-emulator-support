@@ -2884,6 +2884,14 @@ int main(void) {
             title = sm_title_from_name("\xe3\x83\x9d\xe3\x82\xb1\xe3\x83\xa2\xe3\x83\xb3.z64");
             assert(title && !strcmp(title, "?"));
             free(title);
+            /* Game Boy games: a three-letter extension comes off whole. */
+            title = sm_title_from_name("Pokemon_Red.gb");
+            assert(title && !strcmp(title, "Pokemon Red"));
+            free(title);
+            title = sm_title_from_name("Links Awakening DX.GBC");
+            assert(title && !strcmp(title, "Links Awakening DX"));
+            free(title);
+            assert(sm_name_is_rom("a.gb") && sm_name_is_rom("a.GBC") && !sm_name_is_rom("a.gba"));
         }
     }
 

@@ -92,6 +92,15 @@ int main(void) {
     /* every ROM extension is accepted; content decides */
     assert(launch_suffix_is_rom("g.z64") && launch_suffix_is_rom("g.V64") &&
            launch_suffix_is_rom("g.n64") && !launch_suffix_is_rom("g.txt"));
+    /* Game Boy games go through the emulator, not the ROM path. */
+    {
+        bool color = true;
+        assert(launch_suffix_is_gameboy("Tetris.gb", &color) && !color);
+        assert(launch_suffix_is_gameboy("ROMS/GB/Zelda DX.GBC", &color) && color);
+        assert(!launch_suffix_is_gameboy("g.gba", NULL) && !launch_suffix_is_gameboy("gb", NULL));
+        assert(!launch_suffix_is_rom("g.gb") && !launch_suffix_is_gameboy("g.z64", NULL));
+        assert(strstr(launch_result_message(SM_LAUNCH_NO_EMULATOR), "menu/emulators/gb.v64"));
+    }
 
     /* The five-entry table is display only: the seed handed to IPL3 is
        fingerprinted from the target's own IPL3 at boot, so an unrecognised

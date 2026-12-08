@@ -73,6 +73,11 @@ static uint8_t load_cart_chunk[SM_LOAD_VERIFY_CHUNK] __attribute__((aligned(16))
 
 sm_load_step_t sm_rom_load(FIL *file, uint32_t bytes, bool byteswap, bool verify,
     sm_load_progress_cb progress, void *context, sm_load_report_t *report) {
+    return sm_rom_load_at(file, bytes, 0u, byteswap, verify, progress, context, report);
+}
+
+sm_load_step_t sm_rom_load_at(FIL *file, uint32_t bytes, uint32_t cart_offset, bool byteswap,
+    bool verify, sm_load_progress_cb progress, void *context, sm_load_report_t *report) {
     sm_load_report_t local;
     FSIZE_t real_size;
     uint32_t offset;
@@ -94,7 +99,8 @@ sm_load_step_t sm_rom_load(FIL *file, uint32_t bytes, bool byteswap, bool verify
         if (report) *report = local;
         return local.step;
     }
-    if (local.padded_bytes > cart_size || bytes > SM_LAUNCH_MAX_ROM) {
+    if ((cart_offset & (SM_LOAD_SECTOR - 1u)) || local.padded_bytes > cart_size ||
+        cart_offset > cart_size - local.padded_bytes || bytes > SM_LAUNCH_MAX_ROM) {
         local.step = SM_LOAD_TOO_LARGE;
         if (report) *report = local;
         return local.step;
@@ -131,7 +137,7 @@ sm_load_step_t sm_rom_load(FIL *file, uint32_t bytes, bool byteswap, bool verify
     for (offset = 0u; offset < local.padded_bytes; ) {
         uint32_t remaining = local.padded_bytes - offset;
         UINT want = (UINT)(remaining > SM_LOAD_CHUNK ? SM_LOAD_CHUNK : remaining);
-        void *destination = (void *)(uintptr_t)(SM_LOAD_CART_KSEG1 + offset);
+        void *destination = (void *)(uintptr_t)(SM_LOAD_CART_KSEG1 + cart_offset + offset);
         got = 0;
         fr = f_read(file, destination, want, &got);
         if (fr != FR_OK) {
@@ -193,7 +199,7 @@ sm_load_step_t sm_rom_load(FIL *file, uint32_t bytes, bool byteswap, bool verify
         }
         if (byteswap) sm_load_swap16(load_file_chunk, want);
         data_cache_hit_writeback_invalidate(load_cart_chunk, aligned);
-        dma_read(load_cart_chunk, SM_LOAD_CART_PHYS + offset, aligned);
+        dma_read(load_cart_chunk, SM_LOAD_CART_PHYS + cart_offset + offset, aligned);
         data_cache_hit_invalidate(load_cart_chunk, aligned);
         if (memcmp(load_file_chunk, load_cart_chunk, want) != 0) {
             uint32_t i = 0u;

@@ -58,8 +58,8 @@ static void x7_flush(sm_save_sync_report_t *report) {
     sm_save_sync_flush(report);
 }
 
-static sm_flashcart_load_t x7_load(const char *sd_path, uint32_t bytes, bool byteswap,
-    bool verify, sm_flashcart_progress_cb progress, void *context,
+static sm_flashcart_load_t x7_load_at(const char *sd_path, uint32_t bytes, uint32_t offset,
+    bool byteswap, bool verify, sm_flashcart_progress_cb progress, void *context,
     char *status, size_t status_size) {
     FIL file;
     sm_load_report_t report;
@@ -73,7 +73,7 @@ static sm_flashcart_load_t x7_load(const char *sd_path, uint32_t bytes, bool byt
         if (status && status_size) snprintf(status, status_size, "Could not open the ROM");
         return SM_FLASHCART_LOAD_IO_ERROR;
     }
-    step = sm_rom_load(&file, bytes, byteswap, verify, progress, context, &report);
+    step = sm_rom_load_at(&file, bytes, offset, byteswap, verify, progress, context, &report);
     f_close(&file);
     sm_load_format(&report, status, status_size);
     switch (step) {
@@ -83,6 +83,22 @@ static sm_flashcart_load_t x7_load(const char *sd_path, uint32_t bytes, bool byt
         case SM_LOAD_MISMATCH: return SM_FLASHCART_LOAD_MISMATCH;
         default: return SM_FLASHCART_LOAD_IO_ERROR;
     }
+}
+
+static sm_flashcart_load_t x7_load(const char *sd_path, uint32_t bytes, bool byteswap,
+    bool verify, sm_flashcart_progress_cb progress, void *context,
+    char *status, size_t status_size) {
+    return x7_load_at(sd_path, bytes, 0u, byteswap, verify, progress, context,
+        status, status_size);
+}
+
+/* An emulated game goes in as the file has it: the emulators read their
+   own system's byte order, which the N64 byteswap would only scramble. */
+static sm_flashcart_load_t x7_load_file_at(const char *sd_path, uint32_t bytes, uint32_t offset,
+    bool verify, sm_flashcart_progress_cb progress, void *context,
+    char *status, size_t status_size) {
+    return x7_load_at(sd_path, bytes, offset, false, verify, progress, context,
+        status, status_size);
 }
 
 /* SDRAM over the PI, the way the verified load reads it back. The write is
@@ -171,6 +187,7 @@ const sm_flashcart_t sm_flashcart_x7 = {
     .init = x7_init,
     .save_sync_flush = x7_flush,
     .load_rom = x7_load,
+    .load_file_at = x7_load_file_at,
     .read_rom = x7_read_rom,
     .write_rom = x7_write_rom,
     .arm_save = x7_arm,

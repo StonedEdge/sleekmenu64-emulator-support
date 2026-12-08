@@ -4,6 +4,7 @@
 #include "cheats_io.h"
 #include "flashcart.h"
 #include "rom_checksum.h"
+#include "rom_load.h"
 #include "save_type.h"
 #include "history.h"
 #include "save_sync.h"
@@ -40,6 +41,13 @@ static sm_disk_region_t selected_disk_region;
 static char selected_ipl[SM_LAUNCH_PATH_SIZE]; /* "sd:/ED64/64ddipl/NDDJ2.n64" */
 static uint32_t selected_ipl_bytes;
 static char sibling_disk[SM_LAUNCH_PATH_SIZE]; /* a ROM's expansion disk, or "" */
+
+/* Game Boy. The selection is the game; what boots is the emulator, so the
+   size, format, header and boot code above all describe the emulator, and
+   the game is loaded beside it from opened_path. */
+static bool selected_emu;
+static char emu_path[SM_LAUNCH_PATH_SIZE];     /* "sd:/menu/emulators/gbc.v64" */
+static uint32_t emu_game_size;
 
 /* Cheats for the selected game, read when it is selected: the firmware's
    database file if there is one, with the browser's own record of which
@@ -222,6 +230,89 @@ static sm_launch_result_t prepare_disk(const char *relative_path) {
     return SM_LAUNCH_OK;
 }
 
+/* The emulator for a Game Boy game: the matching file first, then the
+   other, since gb64 plays both kinds and some cards carry only one copy. */
+static FILE *open_gameboy_emulator(bool color) {
+    static const char *const dirs[] = { SM_EMU_DIR_PRIMARY, SM_EMU_DIR_FALLBACK };
+    const char *names[2] = { color ? "gbc.v64" : "gb.v64", color ? "gb.v64" : "gbc.v64" };
+    FILE *file;
+    for (size_t n = 0; n < 2u; n++) {
+        for (size_t d = 0; d < sizeof(dirs) / sizeof(dirs[0]); d++) {
+            snprintf(emu_path, sizeof(emu_path), "%s/%s", dirs[d], names[n]);
+            file = fopen(emu_path, "rb");
+            if (file) return file;
+        }
+    }
+    emu_path[0] = '\0';
+    return NULL;
+}
+
+static sm_launch_result_t prepare_gameboy(const char *relative_path, bool color) {
+    uint8_t header[SM_N64_HEADER_SIZE] __attribute__((aligned(16)));
+    const sm_flashcart_t *cart = sm_flashcart();
+    FILE *file = open_launch_rom_readonly(relative_path);
+    long game_size = -1;
+    sm_launch_result_t result;
+
+    if (file) {
+        if (!fseek(file, 0, SEEK_END)) game_size = ftell(file);
+        fclose(file);
+    }
+    if (game_size <= 0) { set_status(SM_LAUNCH_IO_ERROR); return SM_LAUNCH_IO_ERROR; }
+    if ((uint64_t)game_size > SM_EMU_GB_MAX_BYTES) {
+        snprintf(status, sizeof(status), "Too big for a Game Boy game; 8 MiB at most");
+        last_result = SM_LAUNCH_BAD_SIZE;
+        return last_result;
+    }
+    if (cart->kind == SM_FLASHCART_NONE) {
+        set_status(SM_LAUNCH_WRONG_CARTRIDGE); return SM_LAUNCH_WRONG_CARTRIDGE;
+    }
+    if (!cart->load_file_at) {
+        set_status(SM_LAUNCH_NO_EMULATION); return SM_LAUNCH_NO_EMULATION;
+    }
+    file = open_gameboy_emulator(color);
+    if (!file) { set_status(SM_LAUNCH_NO_EMULATOR); return SM_LAUNCH_NO_EMULATOR; }
+    if (fseek(file, 0, SEEK_END) || (selected_size = (uint64_t)ftell(file)) == (uint64_t)-1 ||
+        fseek(file, 0, SEEK_SET) || fread(header, 1, sizeof(header), file) != sizeof(header)) {
+        fclose(file);
+        set_status(SM_LAUNCH_IO_ERROR);
+        return SM_LAUNCH_IO_ERROR;
+    }
+    fclose(file);
+    selected_format = sm_rom_format_detect(header, sizeof(header));
+    if (selected_format == SM_ROM_FORMAT_N64) {
+        set_status(SM_LAUNCH_WORD_SWAPPED); return SM_LAUNCH_WORD_SWAPPED;
+    }
+    sm_rom_header_normalise(header, sizeof(header), selected_format);
+    memcpy(selected_header, header, sizeof(selected_header));
+    result = launch_validate(emu_path, selected_size, cart->max_rom_bytes(), header,
+        &selected_boot_crc, &selected_cic);
+    if (result != SM_LAUNCH_OK) {
+        snprintf(status, sizeof(status), "Emulator %s: %s", emu_path + 4,
+            launch_result_message(result));
+        last_result = result;
+        return result;
+    }
+    /* The emulator has to end before the game begins, padding and all. */
+    if (sm_load_padded_size((uint32_t)selected_size) > SM_EMU_ROM_OFFSET) {
+        snprintf(status, sizeof(status), "Emulator larger than 2 MiB; not gb64?");
+        last_result = SM_LAUNCH_BAD_SIZE;
+        return last_result;
+    }
+    emu_game_size = (uint32_t)game_size;
+    selected_emu = true;
+    snprintf(selected, sizeof(selected), "%s", relative_path);
+    /* gb64 keeps the cartridge RAM in 1 Mbit of FlashRAM, as
+       N64FlashcartMenu sets it up. */
+    selected_save.type = SM_SAVE_FLASH;
+    selected_save.source = SM_SAVE_FROM_DEFAULT;
+    describe_save();
+    snprintf(status, sizeof(status), "Game Boy%s %lu KiB via gb64; save %s; Start to launch",
+        color ? " Color" : "", (unsigned long)(emu_game_size >> 10), save_summary);
+    last_result = SM_LAUNCH_OK;
+    return SM_LAUNCH_OK;
+}
+
 sm_launch_result_t launch_prepare(const char *relative_path) {
     uint8_t header[SM_N64_HEADER_SIZE] __attribute__((aligned(16)));
     FILE *file = NULL;
@@ -236,6 +327,9 @@ sm_launch_result_t launch_prepare(const char *relative_path) {
     selected_ipl[0] = '\0';
     selected_ipl_bytes = 0;
     sibling_disk[0] = '\0';
+    selected_emu = false;
+    emu_path[0] = '\0';
+    emu_game_size = 0;
     sm_cheats_reset(&cheats);
     memset(&cheats_source, 0, sizeof(cheats_source));
     cheats_available = false;
@@ -251,6 +345,11 @@ sm_launch_result_t launch_prepare(const char *relative_path) {
         set_status(SM_LAUNCH_IO_ERROR); return SM_LAUNCH_IO_ERROR;
     }
     if (launch_suffix_is_disk(relative_path)) return prepare_disk(relative_path);
+    {
+        bool color;
+        if (launch_suffix_is_gameboy(relative_path, &color))
+            return prepare_gameboy(relative_path, color);
+    }
     if (!launch_suffix_is_rom(relative_path)) {
         set_status(SM_LAUNCH_BAD_SUFFIX); return SM_LAUNCH_BAD_SUFFIX;
     }
@@ -409,10 +508,20 @@ sm_launch_result_t launch_rom(sm_launch_progress_cb progress, void *context) {
            is now. It is listed only when the catalog knows a disk there.
            Listing a large folder on the Pro takes most of a second, and
            few games have a disk. */
-        if (cart->attach_disk && sibling_disk[0]) find_sibling_disk(opened_path);
-        loaded = cart->load_rom(opened_path, (uint32_t)selected_size,
+        if (!selected_emu && cart->attach_disk && sibling_disk[0]) find_sibling_disk(opened_path);
+        loaded = cart->load_rom(selected_emu ? emu_path : opened_path, (uint32_t)selected_size,
             selected_format == SM_ROM_FORMAT_V64, boot_mode == SM_BOOT_VERIFY,
             load_progress, &bridge, status, sizeof(status));
+        /* An emulated game goes in second, where the emulator looks for it. */
+        if (loaded == SM_FLASHCART_LOAD_OK && selected_emu) {
+            if (!cart->load_file_at) {
+                set_status(SM_LAUNCH_NO_EMULATION);
+                return SM_LAUNCH_NO_EMULATION;
+            }
+            bridge.started = false;
+            loaded = cart->load_file_at(opened_path, emu_game_size, SM_EMU_ROM_OFFSET,
+                boot_mode == SM_BOOT_VERIFY, load_progress, &bridge, status, sizeof(status));
+        }
         if (loaded != SM_FLASHCART_LOAD_OK) {
             switch (loaded) {
                 case SM_FLASHCART_LOAD_WRONG_CART: last_result = SM_LAUNCH_WRONG_CARTRIDGE; break;
@@ -501,7 +610,7 @@ sm_launch_result_t launch_rom(sm_launch_progress_cb progress, void *context) {
     return last_result;
 }
 
-void launch_cancel(void) { selected[0] = '\0'; selected_size = 0; selected_boot_crc = 0; selected_cic = SM_CIC_UNKNOWN; selected_disk = false; sibling_disk[0] = '\0'; last_result = SM_LAUNCH_OK; snprintf(status, sizeof(status), "Launch cancelled"); }
+void launch_cancel(void) { selected_emu = false; emu_path[0] = '\0'; emu_game_size = 0; selected[0] = '\0'; selected_size = 0; selected_boot_crc = 0; selected_cic = SM_CIC_UNKNOWN; selected_disk = false; sibling_disk[0] = '\0'; last_result = SM_LAUNCH_OK; snprintf(status, sizeof(status), "Launch cancelled"); }
 const char *launch_status_message(void) { return status; }
 const char *launch_selected_path(void) { return selected; }
 uint32_t launch_boot_crc(void) { return selected_boot_crc; }
@@ -510,10 +619,12 @@ sm_launch_result_t launch_last_result(void) { return last_result; }
 const char *launch_save_summary(void) { return save_summary; }
 sm_save_type_t launch_save_type(void) { return selected_save.type; }
 bool launch_selected_is_disk(void) { return selected_disk; }
+bool launch_selected_is_emulated(void) { return selected_emu; }
 const char *launch_sibling_disk(void) { return sibling_disk; }
 
 bool launch_prepared_game(const uint8_t **header, uint64_t *size, bool *disk) {
-    if (!selected[0]) return false;
+    /* An emulated game's header is the emulator's: nothing to show. */
+    if (!selected[0] || selected_emu) return false;
     if (header) *header = selected_disk ? NULL : selected_header;
     if (size) *size = selected_size;
     if (disk) *disk = selected_disk;
@@ -521,7 +632,7 @@ bool launch_prepared_game(const uint8_t **header, uint64_t *size, bool *disk) {
 }
 
 void launch_note_sibling_disk(const char *catalog_path) {
-    if (!selected[0] || selected_disk || last_result != SM_LAUNCH_OK || !sm_flashcart()->attach_disk) return;
+    if (!selected[0] || selected_disk || selected_emu || last_result != SM_LAUNCH_OK || !sm_flashcart()->attach_disk) return;
     snprintf(sibling_disk, sizeof(sibling_disk), "%s", catalog_path ? catalog_path : "");
     describe_ready();
 }

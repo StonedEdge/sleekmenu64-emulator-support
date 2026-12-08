@@ -72,6 +72,13 @@ void sm_load_swap16(uint8_t *bytes, size_t length);
    sm_cart_image_intact() in flashcart.h. */
 sm_load_step_t sm_rom_load(FIL *file, uint32_t bytes, bool byteswap, bool verify,
     sm_load_progress_cb progress, void *context, sm_load_report_t *report);
+
+/* The same, landing `cart_offset` bytes into cartridge SDRAM rather than at
+   0 (sector aligned). This is how a console emulator's game goes in beside
+   the emulator: the emulator at 0, the game where the emulator looks for it.
+   Verification and progress count from the start of the file, not of SDRAM. */
+sm_load_step_t sm_rom_load_at(FIL *file, uint32_t bytes, uint32_t cart_offset, bool byteswap,
+    bool verify, sm_load_progress_cb progress, void *context, sm_load_report_t *report);
 #endif
 
 #endif

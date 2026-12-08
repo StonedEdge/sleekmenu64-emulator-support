@@ -537,7 +537,7 @@ class DetailsCardReadsTests(unittest.TestCase):
         self.assertNotIn("find_sibling_disk(", prepare)
         launch = self.body("src/launch.c", "sm_launch_result_t launch_rom(")
         self.assertEqual(launch.count("find_sibling_disk("), 1)
-        self.assertIn("if (cart->attach_disk && sibling_disk[0]) find_sibling_disk(opened_path);", launch)
+        self.assertIn("if (!selected_emu && cart->attach_disk && sibling_disk[0]) find_sibling_disk(opened_path);", launch)
         self.assertLess(launch.index("find_sibling_disk("), launch.index("cart->load_rom("))
         self.assertLess(launch.index("cart->load_rom("),
                         launch.index("cart->attach_disk(sibling_disk,"))
@@ -1007,7 +1007,7 @@ class RomLoadTests(unittest.TestCase):
 
     def test_loader_uses_fatfs_dispatch_not_a_private_driver(self):
         self.assertIn("f_read(file, destination, want, &got)", self.load)
-        self.assertIn("SM_LOAD_CART_KSEG1 + offset", self.load)
+        self.assertIn("SM_LOAD_CART_KSEG1 + cart_offset + offset", self.load)
         self.assertNotIn("cart_card_rd_cart", self.load)
         self.assertNotIn("cart_card_init(", self.load)
 

@@ -13,9 +13,10 @@
    and whether it can be started is the launcher's call, per cartridge. */
 bool sm_name_is_rom(const char *name) {
     size_t length = strlen(name);
-    return length >= 4 && (!strcasecmp(name + length - 4, ".z64") ||
+    return (length >= 4 && (!strcasecmp(name + length - 4, ".z64") ||
         !strcasecmp(name + length - 4, ".v64") || !strcasecmp(name + length - 4, ".n64") ||
-        !strcasecmp(name + length - 4, ".ndd"));
+        !strcasecmp(name + length - 4, ".ndd") || !strcasecmp(name + length - 4, ".gbc"))) ||
+        (length >= 3 && !strcasecmp(name + length - 3, ".gb"));
 }
 
 /* Bookkeeping the operating systems leave on a card -- "._Game.z64"
@@ -45,7 +46,7 @@ bool sm_file_excluded(const char *name) {
 char *sm_title_from_name(const char *name) {
     size_t length = strlen(name), kept = 0;
     char *title;
-    if (length >= 4 && sm_name_is_rom(name)) length -= 4;
+    if (sm_name_is_rom(name)) length = (size_t)(strrchr(name, '.') - name);
     title = malloc(length + 2u);
     if (title == NULL) return NULL;
     memcpy(title, name, length);

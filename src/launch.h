@@ -53,7 +53,9 @@ typedef enum {
     SM_LAUNCH_WORD_SWAPPED,
     SM_LAUNCH_NO_64DD,      /* a disk image on a cartridge that has no drive */
     SM_LAUNCH_NO_IPL,       /* the 64DD IPL for the disk's region is not on the card */
-    SM_LAUNCH_BAD_CHECKSUM  /* the header's checksum is stale and could not be corrected */
+    SM_LAUNCH_BAD_CHECKSUM, /* the header's checksum is stale and could not be corrected */
+    SM_LAUNCH_NO_EMULATOR,  /* a Game Boy game, and no gb64 emulator on the card */
+    SM_LAUNCH_NO_EMULATION  /* a Game Boy game on a cart that cannot load one beside it */
 } sm_launch_result_t;
 
 /* What became of the boot code's checksum at the last launch: summed over
@@ -85,6 +87,21 @@ typedef enum {
 #define SM_DISK_HEAD_SIZE 4u
 
 bool launch_suffix_is_disk(const char *path);
+
+/* Game Boy and Game Boy Color games (.gb, .gbc), run through lambertjamesd's
+   gb64: the emulator is loaded as the ROM and the game beside it at
+   SM_EMU_ROM_OFFSET, which is where gb64 looks, and N64FlashcartMenu's
+   layout too. The emulator is looked for under the N64FlashcartMenu's
+   folder first, so a card shared with a SummerCart64 needs one copy, then
+   under SleekMenu's own. Saves are the emulator's 1 Mbit FlashRAM, filed in
+   ED64/gamedata under the game's name, not the emulator's. */
+#define SM_EMU_ROM_OFFSET 0x200000u
+#define SM_EMU_GB_MAX_BYTES (8u * 1024u * 1024u)
+#define SM_EMU_DIR_PRIMARY "sd:/menu/emulators"
+#define SM_EMU_DIR_FALLBACK "sd:/sleekmenu/emulators"
+bool launch_suffix_is_gameboy(const char *path, bool *color);
+/* Whether the prepared game runs through an emulator. */
+bool launch_selected_is_emulated(void);
 /* Whether `path` is a disk image in the same folder as the ROM at `rom_path`,
    both as the catalog has them, and in `same_name` whether the two file
    names are the same up to the extension. Case is ignored, as the card

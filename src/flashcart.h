@@ -71,6 +71,14 @@ typedef struct {
         bool verify, sm_flashcart_progress_cb progress, void *context,
         char *status, size_t status_size);
 
+    /* A second file into cartridge memory at `offset`, after load_rom:
+       the game a console emulator runs, loaded where that emulator looks
+       for it. NULL on a cart without the support; the launcher refuses
+       emulated games there. */
+    sm_flashcart_load_t (*load_file_at)(const char *sd_path, uint32_t bytes, uint32_t offset,
+        bool verify, sm_flashcart_progress_cb progress, void *context,
+        char *status, size_t status_size);
+
     /* Cartridge memory as the load left it, before the jump: `bytes` from
        `offset` of the ROM area into `dst` (a multiple of 8, aligned), and
        `bytes` from `src` into it. This is how the boot code's checksum is

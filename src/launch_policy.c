@@ -81,6 +81,14 @@ bool launch_suffix_is_rom(const char *path) {
            !strcasecmp(path + n - 4, ".n64");
 }
 
+bool launch_suffix_is_gameboy(const char *path, bool *color) {
+    size_t n = path ? strlen(path) : 0;
+    bool gbc = n >= 4u && !strcasecmp(path + n - 4, ".gbc");
+    bool gb = n >= 3u && !strcasecmp(path + n - 3, ".gb");
+    if (color) *color = gbc;
+    return gb || gbc;
+}
+
 bool launch_suffix_is_disk(const char *path) {
     size_t n = path ? strlen(path) : 0;
     return n >= 4u && !strcasecmp(path + n - 4, ".ndd");
@@ -270,6 +278,8 @@ const char *launch_result_message(sm_launch_result_t result) {
         case SM_LAUNCH_NO_64DD: return "64DD disks need an EverDrive-64 Pro";
         case SM_LAUNCH_NO_IPL: return "64DD IPL missing from ED64/64ddipl";
         case SM_LAUNCH_BAD_CHECKSUM: return "Bad checksum, unfixable here; Start again to try";
+        case SM_LAUNCH_NO_EMULATOR: return "Game Boy emulator missing: menu/emulators/gb.v64";
+        case SM_LAUNCH_NO_EMULATION: return "Game Boy games need an EverDrive-64 X7 here";
         default: return "ROM OPEN FAILED; read/transfer blocked";
     }
 }
