@@ -27,12 +27,13 @@ jobs:
           sudo dpkg -i gcc-toolchain-mips64-x86_64.deb
           sudo chown -R "$(id -u):$(id -g)" /opt/libdragon
 
-      - name: libdragon (preview branch, as N64FlashcartMenu uses)
+      - name: libdragon (trunk 494f1f5, the commit SleekMenu vendors; see src/boot_compat.h)
         run: |
-          git clone --depth 1 --branch preview https://github.com/n64brew/libdragon third_party/libdragon
+          git clone --filter=blob:none https://github.com/n64brew/libdragon third_party/libdragon
           cd third_party/libdragon
-          ./build.sh --no-examples
-          git log -1 --format='libdragon %h %cd'
+          git checkout --detach 494f1f5
+          git log -1 --format='libdragon %h %cd %s'
+          ./build.sh --no-examples || ./build.sh
 
       - name: Build SleekMenu64.z64
         run: make slim N64_INST=$N64_INST
