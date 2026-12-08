@@ -1,0 +1,44 @@
+# Builds SleekMenu64.z64 with the libdragon toolchain and attaches it to the
+# run as an artifact (Actions tab -> the run -> Artifacts).
+name: Build ROM
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  rom:
+    runs-on: ubuntu-latest
+    env:
+      N64_INST: /opt/libdragon
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python tools (font build)
+        run: pip install "Pillow>=9.0"
+
+      - name: libdragon toolchain
+        run: |
+          wget -q https://github.com/n64brew/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb
+          sudo dpkg -i gcc-toolchain-mips64-x86_64.deb
+          sudo chown -R "$(id -u):$(id -g)" /opt/libdragon
+
+      - name: libdragon (preview branch, as N64FlashcartMenu uses)
+        run: |
+          git clone --depth 1 --branch preview https://github.com/n64brew/libdragon third_party/libdragon
+          cd third_party/libdragon
+          ./build.sh --no-examples
+          git log -1 --format='libdragon %h %cd'
+
+      - name: Build SleekMenu64.z64
+        run: make slim N64_INST=$N64_INST
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SleekMenu64-${{ github.ref_name }}-${{ github.sha }}
+          path: build/release/SleekMenu64.z64
+          if-no-files-found: error
