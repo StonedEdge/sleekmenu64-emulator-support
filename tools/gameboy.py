@@ -441,10 +441,15 @@ def covers_title(title: str, page_title: str, extract: str) -> bool:
     return len(wanted & have) / len(wanted) >= WIKI_COVERAGE
 
 
-def released_by(about: str, year: int) -> bool:
+YEAR = re.compile(r"\b(19[7-9]\d|20\d\d)\b")
+
+
+def released_by(about: str, year: int, extract: str = "") -> bool:
     """Whether the article's game came out by the dump's year (a year's
-    slack for regions): a 2019 remake is not the 1998 cartridge."""
-    found = re.search(r"\b(19[7-9]\d|20\d\d)\b", about)
+    slack for regions): a 2019 remake is not the 1998 cartridge. The year
+    is the short description's ("2019 video game"), else the first in the
+    article's opening sentence ("is a 2019 action-adventure game")."""
+    found = YEAR.search(about) or YEAR.search(extract.split(". ")[0] if extract else "")
     return not year or not found or int(found.group(1)) <= year + 1
 
 
@@ -496,7 +501,7 @@ def _article(query: str, title: str, system: str, year: int, seen: set) -> tuple
             if debug:
                 print(f"wiki:       not about {title!r}: {page!r}")
             continue
-        if not released_by(about, year):
+        if not released_by(about, year, extract):
             if debug:
                 print(f"wiki:       later than {year}: {page!r} ({about!r})")
             continue

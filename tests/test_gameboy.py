@@ -102,6 +102,8 @@ class NamingTests(unittest.TestCase):
         self.assertFalse(gameboy.released_by("2019 video game", 1998))
         self.assertTrue(gameboy.released_by("1993 video game", 1998))
         self.assertTrue(gameboy.released_by("1993 video game", 0))
+        self.assertFalse(gameboy.released_by("Video game", 1998,
+                                              "Link's Awakening is a 2019 action-adventure game. A remake."))
 
     def test_japanese_titles_are_searched_in_english(self):
         self.assertEqual(gameboy.search_title("Pocket Monsters Kin"), "pokemon gold")
