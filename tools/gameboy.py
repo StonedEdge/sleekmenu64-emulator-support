@@ -456,15 +456,21 @@ def description(entry_or_title, system: str) -> tuple[str, str] | None:
     title = search_title(title)
     year = entry_or_title.year if isinstance(entry_or_title, Entry) else 0
     seen: set[str] = set()
+    fallback = None
     for query in (f"{title} {SYSTEM_WORDS[system]} video game", f"{title} video game", title):
-        found = _article(query, title, system, year, seen)
-        if found is not None:
+        found, named = _article(query, title, system, year, seen)
+        if named:
             return found
-    return None
+        fallback = fallback or found
+    return fallback
 
 
-def _article(query: str, title: str, system: str, year: int, seen: set) -> tuple[str, str] | None:
-    """The first search hit for `query` that is this game's article."""
+def _article(query: str, title: str, system: str, year: int, seen: set) -> tuple[tuple[str, str] | None, bool]:
+    """The first search hit for `query` that is this game's article, and
+    whether its title names the game outright. One whose title does not
+    (Pokemon Yellow found in Red and Blue's) is kept while the hits are
+    read on for one that does."""
+    fallback = None
     found = _json(WIKI_API + "?" + urllib.parse.urlencode(
         {"action": "query", "list": "search", "srsearch": query, "srlimit": WIKI_TRIES,
          "srnamespace": 0, "format": "json", "formatversion": 2}))
@@ -494,9 +500,12 @@ def _article(query: str, title: str, system: str, year: int, seen: set) -> tuple
             if debug:
                 print(f"wiki:       later than {year}: {page!r} ({about!r})")
             continue
-        return extract, str(summary.get("content_urls", {}).get("desktop", {}).get("page")
-                            or "https://en.wikipedia.org/wiki/" + urllib.parse.quote(page.replace(" ", "_")))
-    return None
+        found = (extract, str(summary.get("content_urls", {}).get("desktop", {}).get("page")
+                              or "https://en.wikipedia.org/wiki/" + urllib.parse.quote(page.replace(" ", "_"))))
+        if set(words(title)) <= set(words(page)):
+            return found, True
+        fallback = fallback or found
+    return fallback, False
 
 
 # -- the card --------------------------------------------------------------------
