@@ -37,6 +37,10 @@ TEXT_COLLECTION_BY_CODE = "collection (by game code)"
 DATABASE = "database"
 COLLECTION = "collection"
 
+#: A Game Boy game's facts and description, fetched by tools/gameboy.py from
+#: libretro-database and Wikipedia.
+GAMEBOY = "libretro-database / Wikipedia"
+
 #: A per-game corrections file (tools/build_metadata.py --overrides).
 OVERRIDE = "override"
 

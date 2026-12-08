@@ -37,7 +37,7 @@ HEADER = struct.Struct("<4sHHIIIIII")
 RECORD = struct.Struct("<IIIIIIHBBBxH")
 REGIONS = {"USA": 1, "JAPAN": 2, "EUROPE": 4}
 # Cartridge dumps and 64DD disk images; src/catalog.c lists the same set.
-ROM_SUFFIXES = {".z64", ".v64", ".n64", ".ndd"}
+ROM_SUFFIXES = {".z64", ".v64", ".n64", ".ndd", ".gb", ".gbc"}
 MAX_DESCRIPTION = 2000
 # Record flags. src/catalog.h names the same bits.
 FLAG_FAVORITE = 1

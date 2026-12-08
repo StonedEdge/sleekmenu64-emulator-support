@@ -39,8 +39,8 @@ from pathlib import Path as _Path
 if __package__ in (None, ""):
     _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent))
 
-from tools import (card_layout, coverdb, custom_art, genre_map, headers, identify, kinds, library, provenance,
-                   rom_header)
+from tools import (card_layout, coverdb, custom_art, gameboy, genre_map, headers, identify, kinds, library,
+                   provenance, rom_header)
 from tools.metadata_repo import MetadataRepo, RepoError
 
 DEFAULT_COVERDB = Path(__file__).resolve().parent.parent / "data" / "coverdb.csv"
@@ -121,6 +121,49 @@ def _sources(origins: dict[str, str], rom_path: str, relative: PurePosixPath, co
     return sources
 
 
+def _gameboy_record(rom_path: str, relative: PurePosixPath, roms: Path, sd_root: Path | None,
+                    art_index, art_folder: Path | None, covers: dict, origins: dict, how: Counter) -> dict:
+    """A Game Boy or Game Boy Color game: no N64 header, so the name is the
+    record, and the owner's text, then what tools/gameboy.py fetched, fill
+    in the rest."""
+    how["game boy"] += 1
+    record = {
+        "title": relative.stem,
+        "path": str(relative),
+        "regions": rom_header.regions_for(None, relative.name),
+        "genre": "",
+        "publisher": "",
+        "year": 0,
+        "players": 0,
+        "description": "",
+    }
+    sources = dict(title=provenance.TITLE_FILE_NAME, kind=provenance.DETECTED)
+    own = custom_art.find_text(art_index, roms, rom_path, art_folder, "")
+    label = provenance.YOURS
+    if own is None:
+        own = gameboy.find_fetched_text(art_index, sd_root, rom_path)
+        label = provenance.GAMEBOY
+    if own is not None:
+        how["game boy text"] += 1
+        if own.description:
+            record["description"], sources["description"] = own.description, label
+        if own.title:
+            record["title"], sources["title"] = own.title, label
+        for name in ("genre", "publisher", "year", "players", "regions"):
+            if name in own.facts:
+                record[name] = list(own.facts[name]) if name == "regions" else own.facts[name]
+                if name in provenance.FIELDS:
+                    sources[name] = label
+    cover = covers.get(rom_path.casefold()) or covers.get(str(relative).casefold())
+    if cover:
+        record["cover"] = cover
+    record["identified"] = ""
+    record["kind"] = (own.facts["kind"] if own is not None and "kind" in own.facts
+                      else kinds.classify(str(relative), "", disk=True))
+    record["sources"] = _sources(origins, rom_path, relative, cover, **sources)
+    return record
+
+
 def build(roms: Path, sd_root: Path | None = None, coverdb_path: Path | None = DEFAULT_COVERDB,
           genres: Path | None = DEFAULT_GENRES, overrides: Path | None = None,
           covers: dict[str, str] | None = None, repo: MetadataRepo | None = None,
@@ -185,6 +228,10 @@ def build(roms: Path, sd_root: Path | None = None, coverdb_path: Path | None = D
             record["sources"] = _sources(origins, rom_path, relative, cover,
                                          title=provenance.TITLE_FILE_NAME, kind=provenance.DETECTED)
             records.append(record)
+            continue
+        if library.is_gameboy(rom_path):
+            records.append(_gameboy_record(rom_path, relative, roms, sd_root, art_index, art_folder,
+                                           covers, origins, how))
             continue
         header = read_header(path)
         if header is None:

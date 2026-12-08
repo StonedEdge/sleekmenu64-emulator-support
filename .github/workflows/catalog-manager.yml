@@ -1,0 +1,63 @@
+# The Game Catalog Manager as one file (sleekmenu-catalog-manager.pyz), and
+# a live check of the Game Boy fetch against libretro and Wikipedia on a
+# made-up card. The .pyz is the run's artifact.
+name: Catalog Manager
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  pyz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install "Pillow>=9.0"
+
+      - name: Unit tests (Game Boy)
+        run: python -m unittest tests.test_gameboy -v
+
+      - name: Build the .pyz
+        run: make prep
+
+      - name: Live Game Boy fetch on a made-up card
+        run: |
+          set -e
+          CARD=$RUNNER_TEMP/card
+          mkdir -p "$CARD/ROMS/GB" "$CARD/ED64/emu"
+          cp build/release/sleekmenu-catalog-manager.pyz "$CARD/"
+          printf '\x37\x80\x40\x12' > "$CARD/ED64/emu/gb.v64"
+          for name in \
+            "Pokemon - Crystal Version (USA, Europe) (Rev 1).gbc" \
+            "Legend of Zelda, The - Link's Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible).gbc" \
+            "Tetris (World) (Rev 1).gb" \
+            "Pokemon - Pinball (USA, Australia) (Rumble Version) (SGB Enhanced) (GB Compatible).gbc" \
+            "Super Mario Land 2 - 6 Golden Coins (USA, Europe) (Rev 2).gb" \
+            "Kirby's Dream Land (USA, Europe).gb" \
+            "Pocket Monsters Kin (Japan) (SGB Enhanced) (GB Compatible).gbc" \
+            "Metroid II - Return of Samus (World).gb" \
+            "Wario Land 3 (World) (En,Ja).gbc" \
+            "Zelda DX.gbc" ; do
+            head -c 32768 /dev/urandom > "$CARD/ROMS/GB/$name"
+          done
+          cd "$CARD"
+          python3 sleekmenu-catalog-manager.pyz --keep-browser --no-checksums
+          echo "================ what was fetched"
+          ls -la sleekmenu/art/gameboy
+          for f in sleekmenu/art/gameboy/*.txt; do echo "---- $f"; cat "$f"; done
+          python3 - <<'PY'
+          import json
+          doc = json.load(open("sleekmenu/catalog.json"))
+          for g in doc["games"]:
+              print(f'{g["path"]} | {g.get("genre")} | {g.get("publisher")} | {g.get("year")} | '
+                    f'cover={bool(g.get("cover"))} | {g["sources"].get("description")}')
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sleekmenu-catalog-manager-${{ github.sha }}
+          path: build/release/sleekmenu-catalog-manager.pyz
+          if-no-files-found: error

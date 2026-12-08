@@ -20,11 +20,18 @@ ROM_SUFFIXES = frozenset({".z64", ".v64", ".n64"})
 # the browser's call per cartridge: the EverDrive-64 Pro emulates the drive,
 # the X7 does not.
 DISK_SUFFIXES = frozenset({".ndd"})
-LIBRARY_SUFFIXES = ROM_SUFFIXES | DISK_SUFFIXES
+# Game Boy and Game Boy Color games, which the browser runs through the gb64
+# emulator. They have no N64 header: tools/gameboy.py knows them instead.
+GAMEBOY_SUFFIXES = frozenset({".gb", ".gbc"})
+LIBRARY_SUFFIXES = ROM_SUFFIXES | DISK_SUFFIXES | GAMEBOY_SUFFIXES
 
 
 def is_disk(path: str) -> bool:
     return Path(path).suffix.casefold() in DISK_SUFFIXES
+
+
+def is_gameboy(path: str) -> bool:
+    return Path(path).suffix.casefold() in GAMEBOY_SUFFIXES
 
 
 # The first word of a retail disk's system area names the drive it was made

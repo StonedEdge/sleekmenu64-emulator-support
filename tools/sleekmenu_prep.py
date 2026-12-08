@@ -53,7 +53,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tools import (build_catalog, card_catalog, card_layout, cheat_codes, cover_pack, coverdb, custom_art,
-                   direct_boot, fetch, headers, hires, library, make_sprite, metadata_repo, n64_checksum,
+                   direct_boot, fetch, gameboy, headers, hires, library, make_sprite, metadata_repo, n64_checksum,
                    music, pack_covers, prepare_card, progress, releases, saves, shots, themes, version)
 from tools.metadata_repo import MetadataRepo, RepoError
 from tools.progress import Progress
@@ -332,6 +332,8 @@ class Options:
                                     # or none (the command line and the window ask for it unless told
                                     # otherwise); False leaves the card's as it is
     no_large_covers: bool = False   # skip the box view's covers-large.pak
+    gameboy: bool = True            # fetch boxes, facts and descriptions for the card's .gb/.gbc
+                                    # games (tools/gameboy.py), the ones that have none yet
     rebuild: bool = False           # read every header and convert every box again, whatever
                                     # the last run remembered
 
@@ -345,6 +347,7 @@ class Outcome:
     boxes_unreached: int = 0            # high-resolution boxes the network would not give
     cheats_unreached: int = 0           # cheat files the network would not give
     shots_unreached: int = 0            # screenshots the network would not give
+    gameboy_unreached: int = 0          # Game Boy games the network would not give art for
     browser_failure: str = ""           # this release's SleekMenu was wanted on the card and could not
                                         # be fetched or written: why (releases.CONNECTION, ...)
     music_failure: str = ""             # the track picked for the card could not go on it: why
@@ -429,7 +432,7 @@ def run(options: Options, log=print, fail=None, progress_factory=None, cancel=No
             "folders you like -- and run this again.")
         return 0
     if not rom_paths:
-        log("\nNo .z64, .v64 or .n64 files anywhere on the card. Copy your games "
+        log("\nNo .z64, .v64, .n64, .gb or .gbc files anywhere on the card. Copy your games "
             "onto it, in any folders you like, and run this again.")
         return 0
 
@@ -513,6 +516,16 @@ def run(options: Options, log=print, fail=None, progress_factory=None, cancel=No
                 pictures = shots.fetch_for_card(roms, rom_paths, database_path, card,
                                                 progress_factory, cancel, log, asked=bool(options.shots))
                 outcome.shots_unreached = len(pictures.failed)
+        if options.gameboy and not options.dry_run and any(library.is_gameboy(path) for path in rom_paths):
+            # Game Boy games: none of the N64 sources know them. A box,
+            # the facts and a description each, into sleekmenu/art/gameboy/,
+            # for the ones that have none.
+            if offline:
+                log("gameboy:  not fetched; downloads are off")
+            else:
+                fetched_gb = gameboy.fetch_for_card(card, roms, rom_paths, progress_factory, cancel, log,
+                                                    rebuild=options.rebuild)
+                outcome.gameboy_unreached = fetched_gb.unreached
         if source is None:
             log("metadata: no collection on the card; the card gets a catalog and no covers")
             log(f"          download {metadata_repo.RELEASE_ZIP_NAME} from "
@@ -612,6 +625,9 @@ def main(argv: list[str] | None = None) -> int:
                              "keeps them complete on every later run")
     parser.add_argument("--no-shots", action="store_true",
                         help="stop fetching screenshots for this card; the pictures already there stay")
+    parser.add_argument("--no-gameboy", action="store_true",
+                        help="do not fetch boxes, facts and descriptions for the card's Game Boy and "
+                             "Game Boy Color games (from libretro and Wikipedia); the games are listed either way")
     parser.add_argument("--direct-boot", choices=("on", "off"), default=None,
                         help="start the console in SleekMenu: on copies the card's "
                              f"{card_layout.BROWSER_ROM} to {direct_boot.AUTOEXEC_SHOWN} on an EverDrive-64 X7, "
@@ -670,7 +686,8 @@ def main(argv: list[str] | None = None) -> int:
                            direct_boot=None if args.direct_boot is None else args.direct_boot == "on",
                            theme=args.theme, music=args.music, no_music=args.no_music,
                            browser=not args.keep_browser,
-                           no_large_covers=args.no_large_covers, rebuild=args.rebuild),
+                           no_large_covers=args.no_large_covers, rebuild=args.rebuild,
+                           gameboy=not args.no_gameboy),
                    log=print, fail=lambda message: print(message, file=sys.stderr))
     except KeyboardInterrupt:
         # Ctrl-C during the fetch leaves no .part on the card; during a

@@ -25,7 +25,7 @@ from pathlib import Path as _Path
 if __package__ in (None, ""):
     _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent))
 
-from tools import custom_art, headers, hires, library, make_sprite, metadata_repo, provenance
+from tools import custom_art, gameboy, headers, hires, library, make_sprite, metadata_repo, provenance
 from tools.custom_art import Custom
 from tools.metadata_repo import Found, MetadataRepo, RepoError
 
@@ -42,6 +42,11 @@ class Plan:
     custom: int = 0                        # ROMs whose box is the card owner's own
     origins: dict[str, str] = field(default_factory=dict)   # ROM path -> tools/provenance.py label
     hires: int = 0                         # ROMs whose box is a fetched high-resolution one
+
+
+def card_of(art_folder: Path | None) -> Path | None:
+    """The card an art folder (sleekmenu/art/) belongs to."""
+    return None if art_folder is None else art_folder.parent.parent
 
 
 def sprite_name(key: str) -> str:
@@ -96,6 +101,17 @@ def plan(roms_root: Path, rom_paths: list[str], repo: MetadataRepo | None,
             origins[rom_path] = (provenance.yours_code(code) if own.sprite == custom_art.code_sprite(code)
                                  else provenance.COVER_YOURS_ROM)
             custom += 1
+            continue
+        if gameboy.is_gameboy(rom_path):
+            fetched = gameboy.find_fetched_art(index, card_of(art_folder), rom_path)
+            if fetched is not None:
+                own = Custom(fetched, custom_art.per_rom_sprite(rom_path))
+                covers[rom_path] = own.sprite
+                sources[own.sprite] = own
+                origins[rom_path] = provenance.COVER_LIBRETRO
+                continue
+            without.append(rom_path)
+            origins[rom_path] = provenance.NONE
             continue
         big = hires.find(index, hires_folder, code)
         if big is not None:
