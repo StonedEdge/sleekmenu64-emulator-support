@@ -54,8 +54,19 @@ static bool x7_init(char *error, size_t error_size) {
     return true;
 }
 
+/* Nothing to do: the stock OS always boots before SleekMenu on the X7, and
+   it has already written the last game's save to ED64/gamedata by the time
+   SleekMenu starts (docs/CONSOLE.md, "Starting the console in SleekMenu").
+   Flushing again here read the cartridge's save memory *after* the OS had
+   booted, when parts of it hold the OS's own image (its N64 header and
+   code at 0x3C00, 0x7C00 and 0x8800 of the 128 KiB window), and wrote that
+   over the good save the OS had just stored. Any save reaching those
+   offsets was ruined: gb64 FlashRAM saves past ~15 KiB failed with "Failed
+   to decompress data". Same as the Pro: the stock OS syncs saves. */
 static void x7_flush(sm_save_sync_report_t *report) {
-    sm_save_sync_flush(report);
+    if (!report) return;
+    memset(report, 0, sizeof(*report));
+    snprintf(report->detail, sizeof(report->detail), "X7: the stock OS syncs saves");
 }
 
 static sm_flashcart_load_t x7_load_at(const char *sd_path, uint32_t bytes, uint32_t offset,

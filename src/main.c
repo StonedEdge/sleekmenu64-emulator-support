@@ -115,8 +115,9 @@ int main(void) {
            in the cartridge's save memory belongs in ED64/gamedata/. The stock
            firmware does this on every menu boot and reads the same record, so
            a save survives whichever menu the console comes back to. On the
-           Pro the stock OS has already done it before launching the browser,
-           and the backend says so. */
+           Pro and the X7 the stock OS has already done it before launching
+           the browser, and the backend says so: backing up again here would
+           copy what the OS left in save memory over the save it wrote. */
         scan_display.phase = "Syncing saves";
         scan_display.note = "Moving the last game's save to ED64/gamedata";
         draw_scan_now(&scan_display, NULL);
