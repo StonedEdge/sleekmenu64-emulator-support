@@ -302,10 +302,19 @@ static sm_launch_result_t prepare_gameboy(const char *relative_path, bool color)
     emu_game_size = (uint32_t)game_size;
     selected_emu = true;
     snprintf(selected, sizeof(selected), "%s", relative_path);
-    /* gb64 keeps the cartridge RAM in 1 Mbit of FlashRAM, as
-       N64FlashcartMenu sets it up. */
-    selected_save.type = SM_SAVE_FLASH;
-    selected_save.source = SM_SAVE_FROM_DEFAULT;
+    /* The save type is the emulator's, not the game's: the stock OS reads
+       it from the emulator's "ED" developer header (byte 0x3F), and so do we.
+       Upstream gb64 is built for 1 Mbit FlashRAM; forks such as gb64-next
+       stamp SRAM (sram3x as SRAM128K, 0x60) so in-game saves commit on their
+       own. Booting an SRAM build with FlashRAM armed hands it an empty save.
+       No usable header: FlashRAM, as N64FlashcartMenu sets gb64 up. */
+    sm_save_resolve(header, sizeof(header), NULL, &selected_save);
+    if (selected_save.source != SM_SAVE_FROM_HEADER || selected_save.type == SM_SAVE_OFF ||
+        selected_save.type == SM_SAVE_EEP4K || selected_save.type == SM_SAVE_EEP16K) {
+        selected_save.type = SM_SAVE_FLASH;
+        selected_save.config = 0;
+        selected_save.source = SM_SAVE_FROM_DEFAULT;
+    }
     describe_save();
     snprintf(status, sizeof(status), "Game Boy%s %lu KiB via gb64; save %s; Start to launch",
         color ? " Color" : "", (unsigned long)(emu_game_size >> 10), save_summary);
